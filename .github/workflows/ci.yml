@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: 'true'
+  # Repository uses SHA-256 git object IDs; instruct git init to match the remote object format.
+  GIT_DEFAULT_HASH: sha256
+
+jobs:
+  core-and-cli:
+    name: Core & CLI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build OotModStudio.Core
+        run: dotnet build OotModStudio.Core.csproj -c Release
+
+      - name: Build OotModStudio.Cli
+        run: dotnet build OotModStudio.Cli.csproj -c Release
+
+      - name: Verify no Syroot or RESTBL DLLs in bin/
+        shell: pwsh
+        run: |
+          $forbidden = Get-ChildItem -Path bin -Recurse -File -Filter *.dll | Where-Object {
+            $_.Name -match '^(Syroot\.|Restbl|RstbSharp|SarcSharp|Yaz0Sharp|ZsDicSharp)'
+          }
+          if ($forbidden) {
+            Write-Error ("Forbidden tool DLLs found in bin/:`n" + ($forbidden.FullName -join "`n"))
+            exit 1
+          }
+
+      - name: Smoke test CLI (--help)
+        run: dotnet bin/OotModStudio.Cli/Release/net10.0/OotModStudio.Cli.dll --help
+
+      - name: Smoke test CLI (config)
+        run: dotnet bin/OotModStudio.Cli/Release/net10.0/OotModStudio.Cli.dll config
+
+  windows-app:
+    name: Windows App
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build full solution
+        run: dotnet build OotModStudio.slnx -c Release
+
+      - name: Verify Windows outputs and no Syroot or RESTBL DLLs in bin/
+        shell: pwsh
+        run: |
+          foreach ($artifact in @(
+            'bin/Release/net10.0-windows/OotModStudio.exe',
+            'bin/Release/net10.0-windows/OotModStudio.Core.dll'
+          )) {
+            if (-not (Test-Path -LiteralPath $artifact -PathType Leaf)) {
+              Write-Error "Missing expected build artifact: $artifact"
+              exit 1
+            }
+          }
+          $forbidden = Get-ChildItem -Path bin -Recurse -File -Filter *.dll | Where-Object {
+            $_.Name -match '^(Syroot\.|Restbl|RstbSharp|SarcSharp|Yaz0Sharp|ZsDicSharp)'
+          }
+          if ($forbidden) {
+            Write-Error ("Forbidden tool DLLs found in bin/:`n" + ($forbidden.FullName -join "`n"))
+            exit 1
+          }

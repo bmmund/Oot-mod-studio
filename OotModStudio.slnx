@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="OotModStudio.Core.csproj" />
+  <Project Path="OotModStudio.Cli.csproj" />
   <Project Path="OotModStudio.csproj" />
 </Solution>

@@ -1,16 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Temporary for the Phase 1 structural split: no Core file uses WinForms controls (only System.Drawing in a
-         handful of image/font helpers). Both TargetFramework and UseWindowsForms will be removed in Phase 2-3 when
-         OotModStudio.Core flips to pure net10.0. -->
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- CA2255: RequiredTools.Register and AssimpResolver.Register intentionally use [ModuleInitializer] to wire runtime loading. -->
-    <NoWarn>MSB3277;NU1701;CA1416;WFO1000;CA2255</NoWarn>
+    <NoWarn>MSB3277;NU1701;CA2255</NoWarn>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
     <RootNamespace>OotModStudio</RootNamespace>
     <AssemblyName>OotModStudio.Core</AssemblyName>
     <Version>1.5.4</Version>
@@ -19,7 +16,7 @@
 
   <ItemGroup>
     <Compile Include="src/**/*.cs"
-             Exclude="src/Gui/**/*.cs;src/Preview/Render/**/*.cs;src/Program.cs;src/Workspace/DesktopShortcut.cs;src/Workspace/NewBuildShortcut.cs;src/Workspace/SingleInstance.cs;src/Dialogue/TextBox/TextBoxPainter.cs;src/Sound/Audio/WavePlayer.cs" />
+             Exclude="src/Gui/**/*.cs;src/Preview/Render/**/*.cs;src/Program.cs;src/CliProgram.cs;src/Workspace/DesktopShortcut.cs;src/Workspace/NewBuildShortcut.cs;src/Workspace/SingleInstance.cs;src/Dialogue/TextBox/TextBoxPainter.cs;src/Sound/Audio/WavePlayer.cs" />
     <!-- Pure domain helpers with zero WinForms/OpenGL dependencies, kept in place for minimal merge-conflict risk. -->
     <Compile Include="src/Gui/Catalog/PartGroups.cs;src/Gui/Catalog/ClipPlayback.cs;src/Preview/Render/JointPoses.cs" />
   </ItemGroup>
