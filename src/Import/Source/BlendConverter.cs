@@ -33,6 +33,13 @@ public static class BlendConverter
     /// The set one, then the installed ones, newest version first (by number: 4.10 is newer than 4.9).
     internal static List<string> Installed()
     {
+        if (!OperatingSystem.IsWindows() && RootsForTests == null)
+        {
+            var unix = new List<string>();
+            if (BlenderExe != null && File.Exists(BlenderExe)) unix.Add(BlenderExe);
+            if (FindBlenderUnix() is { } found) unix.Add(found);
+            return [.. unix.Distinct(StringComparer.Ordinal)];
+        }
         static Version VersionIn(string folder) =>
             System.Text.RegularExpressions.Regex.Match(Path.GetFileName(folder), @"\d+(\.\d+)+") is { Success: true } m && Version.TryParse(m.Value, out var v) ? v : new Version(0, 0);
         var candidates = new List<string>();
@@ -50,6 +57,44 @@ public static class BlendConverter
             candidates.Add(Path.Combine(drive.RootDirectory.FullName, "Program Files", "Steam", "steamapps", "common", "Blender", "blender.exe"));
         }
         return [.. candidates.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    static string? FindBlenderUnix()
+    {
+        var candidates = new List<string>();
+        if (OperatingSystem.IsMacOS())
+        {
+            candidates.Add("/Applications/Blender.app/Contents/MacOS/Blender");
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(home) && Path.IsPathFullyQualified(home))
+                candidates.Add(Path.Combine(home, "Applications", "Blender.app", "Contents", "MacOS", "Blender"));
+            candidates.Add("/opt/homebrew/bin/blender");
+            candidates.Add("/usr/local/bin/blender");
+        }
+        else
+        {
+            candidates.Add("/usr/bin/blender");
+            candidates.Add("/usr/local/bin/blender");
+            candidates.Add("/snap/bin/blender");
+        }
+        if (candidates.FirstOrDefault(IsUnixExecutable) is { } found) return found;
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Path.IsPathFullyQualified(dir)) continue;
+            try { if (Path.Combine(dir, "blender") is var p && IsUnixExecutable(p)) return p; } catch (ArgumentException) { }
+        }
+        return null;
+    }
+
+    static bool IsUnixExecutable(string path)
+    {
+        if (OperatingSystem.IsWindows() || !File.Exists(path)) return false;
+        try
+        {
+            var mode = File.GetUnixFileMode(path);
+            return (mode & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     static string CacheDir => Path.Combine(AppPaths.Local, "blend_cache");

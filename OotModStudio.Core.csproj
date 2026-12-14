@@ -9,7 +9,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- CA2255: RequiredTools.Register intentionally uses [ModuleInitializer] to wire runtime tool loading. -->
+    <!-- CA2255: RequiredTools.Register and AssimpResolver.Register intentionally use [ModuleInitializer] to wire runtime loading. -->
     <NoWarn>MSB3277;NU1701;CA1416;WFO1000;CA2255</NoWarn>
     <RootNamespace>OotModStudio</RootNamespace>
     <AssemblyName>OotModStudio.Core</AssemblyName>

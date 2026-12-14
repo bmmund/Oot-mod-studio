@@ -59,7 +59,14 @@ public sealed class Studio : IDisposable
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (int i = 0; dir != null && i < 8; i++, dir = dir.Parent)
-            if (dir.EnumerateFiles("*.nup").Any() || Directory.Exists(Path.Combine(dir.FullName, "SwitchToolbox"))) return Path.Combine(dir.FullName, "Mods");
+        {
+            try
+            {
+                if (dir.EnumerateFiles("*.nup").Any() || Directory.Exists(Path.Combine(dir.FullName, "SwitchToolbox")))
+                    return Path.Combine(dir.FullName, "Mods");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        }
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "OoT Mods");
     }
 

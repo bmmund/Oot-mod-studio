@@ -73,9 +73,13 @@ public sealed class GameData : IDisposable
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (int i = 0; dir != null && i < 8; i++, dir = dir.Parent)
         {
-            if (Tools.RequiredTools.DataFolder(Path.Combine(dir.FullName, "Data")) is { } here) return here;
-            foreach (var sib in dir.EnumerateDirectories("RestblCalculator*"))
-                if (Tools.RequiredTools.DataFolder(Path.Combine(sib.FullName, "Data")) is { } d) return d;
+            try
+            {
+                if (Tools.RequiredTools.DataFolder(Path.Combine(dir.FullName, "Data")) is { } here) return here;
+                foreach (var sib in dir.EnumerateDirectories("RestblCalculator*"))
+                    if (Tools.RequiredTools.DataFolder(Path.Combine(sib.FullName, "Data")) is { } d) return d;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
         }
         return Tools.RequiredTools.DataFolder(Path.Combine(Tools.UpstreamTools.DefaultRestblDir, "Data"));
     }

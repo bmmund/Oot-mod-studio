@@ -51,22 +51,101 @@ public sealed class DeployTarget
         new("Torzu", "torzu", TargetLayout.Eden, ["torzu", "torzu-cmd"], ["torzu.exe"], ["load", "nand", "config"]),
     ];
 
-    /// The Switch emulators whose user folder is in %APPDATA% (or <paramref name="appData"/>), by name: Lichii first
-    /// (it loads mods the way Eden does: load\&lt;title id&gt;), then Eden, Ryujinx and the yuzu family. Only folder
-    /// checks: it runs every few seconds for the Setup checklist.
+    /// The Switch emulators whose user folder is in %APPDATA% (or <paramref name="appData"/>; on macOS and Linux, the
+    /// standard Application Support, XDG and Flatpak locations), by name: Lichii first (it loads mods the way Eden
+    /// does: load\&lt;title id&gt;), then Eden, Ryujinx and the yuzu family. Only folder checks: it runs every few
+    /// seconds for the Setup checklist.
     public static List<DeployTarget> Detect(string? appData = null)
     {
-        appData ??= Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var found = new List<DeployTarget>();
+        if (appData != null || OperatingSystem.IsWindows())
+        {
+            string baseDir = appData ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            foreach (var e in KnownEmulators)
+            {
+                var root = System.IO.Path.Combine(baseDir, e.Folder);
+                if (!IsEmulatorRoot(e, root)) continue;
+                found.Add(new DeployTarget { Name = e.Name, Layout = e.Layout, Path = GameFolderFor(e.Layout, root) });
+            }
+            return found;
+        }
+        var seen = new HashSet<string>(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         foreach (var e in KnownEmulators)
         {
-            var root = System.IO.Path.Combine(appData, e.Folder);
-            if (!Directory.Exists(root)) continue;
-            if (e.Signs.Length > 0 && !e.Signs.Any(s => Directory.Exists(System.IO.Path.Combine(root, s)))) continue;
-            found.Add(new DeployTarget { Name = e.Name, Layout = e.Layout, Path = GameFolderFor(e.Layout, root) });
+            foreach (var (root, requireData) in UnixRoots(e))
+            {
+                if (!Directory.Exists(root)) continue;
+                if (requireData ? !HasDataDir(e, root) : !IsEmulatorRoot(e, root)) continue;
+                string full = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(root));
+                if (!seen.Add(full)) continue;
+                found.Add(new DeployTarget { Name = e.Name, Layout = e.Layout, Path = GameFolderFor(e.Layout, root) });
+            }
         }
         return found;
     }
+
+    static bool IsEmulatorRoot(Emulator e, string root) =>
+        Directory.Exists(root) && (e.Signs.Length == 0 || e.Signs.Any(s => Directory.Exists(System.IO.Path.Combine(root, s))));
+
+    /// Guards Linux ~/.config/&lt;emu&gt; for yuzu-family emulators, which put Qt INI files there and their real data
+    /// (load/, nand/) under ~/.local/share/&lt;emu&gt;.
+    static bool HasDataDir(Emulator e, string root) =>
+        Directory.Exists(root) && (e.Layout == TargetLayout.Ryujinx
+            ? Directory.Exists(System.IO.Path.Combine(root, "mods")) || Directory.Exists(System.IO.Path.Combine(root, "bis"))
+            : Directory.Exists(System.IO.Path.Combine(root, "load")) || Directory.Exists(System.IO.Path.Combine(root, "nand")));
+
+    static IEnumerable<(string Root, bool RequireData)> UnixRoots(Emulator e)
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrEmpty(home)) yield break;
+        if (OperatingSystem.IsMacOS())
+        {
+            yield return (System.IO.Path.Combine(home, "Library", "Application Support", e.Folder), false);
+            yield return (System.IO.Path.Combine(home, ".local", "share", e.Folder), false);
+            yield break;
+        }
+        string? xdgData = RootedEnv("XDG_DATA_HOME");
+        string? xdgConfig = RootedEnv("XDG_CONFIG_HOME");
+        string defaultData = System.IO.Path.Combine(home, ".local", "share");
+        string defaultConfig = System.IO.Path.Combine(home, ".config");
+        if (e.Layout == TargetLayout.Ryujinx)
+        {
+            if (xdgConfig != null) yield return (System.IO.Path.Combine(xdgConfig, e.Folder), false);
+            yield return (System.IO.Path.Combine(defaultConfig, e.Folder), false);
+            if (xdgData != null) yield return (System.IO.Path.Combine(xdgData, e.Folder), false);
+            yield return (System.IO.Path.Combine(defaultData, e.Folder), false);
+            foreach (var app in FlatpakIds(e.Folder))
+            {
+                yield return (System.IO.Path.Combine(home, ".var", "app", app, "config", e.Folder), false);
+                yield return (System.IO.Path.Combine(home, ".var", "app", app, "data", e.Folder), false);
+            }
+        }
+        else
+        {
+            if (xdgData != null) yield return (System.IO.Path.Combine(xdgData, e.Folder), false);
+            yield return (System.IO.Path.Combine(defaultData, e.Folder), false);
+            foreach (var app in FlatpakIds(e.Folder))
+                yield return (System.IO.Path.Combine(home, ".var", "app", app, "data", e.Folder), false);
+            if (xdgConfig != null) yield return (System.IO.Path.Combine(xdgConfig, e.Folder), true);
+            yield return (System.IO.Path.Combine(defaultConfig, e.Folder), true);
+        }
+    }
+
+    static string? RootedEnv(string name) =>
+        Environment.GetEnvironmentVariable(name) is { Length: > 0 } v && System.IO.Path.IsPathRooted(v) ? v : null;
+
+    static string[] FlatpakIds(string folder) => folder switch
+    {
+        "Ryujinx" => ["org.ryujinx.Ryujinx", "io.github.ryubing.Ryujinx"],
+        "eden" => ["dev.eden_emu.eden", "io.github.eden_emu.Eden"],
+        "yuzu" => ["org.yuzu_emu.yuzu"],
+        "suyu" => ["dev.suyu_emu.suyu"],
+        "citron" => ["org.citron_emu.citron"],
+        "sudachi" => ["org.sudachi_emu.sudachi"],
+        "torzu" => ["org.torzu_emu.torzu"],
+        "lichii" => ["org.lichii_emu.lichii"],
+        _ => [],
+    };
 
     /// The portable copy of a Switch emulator in <paramref name="exeFolder"/> (its exe there, its user folder beside
     /// it: user\ for the yuzu family, portable\ for Ryujinx); null when there is none.
@@ -74,7 +153,8 @@ public sealed class DeployTarget
     {
         foreach (var e in KnownEmulators)
         {
-            if (!e.Exes.Any(x => File.Exists(System.IO.Path.Combine(exeFolder, x)))) continue;
+            var binaries = OperatingSystem.IsWindows() ? (IEnumerable<string>)e.Exes : e.Exes.Concat(e.Processes);
+            if (!binaries.Any(x => File.Exists(System.IO.Path.Combine(exeFolder, x)))) continue;
             string user = System.IO.Path.Combine(exeFolder, e.Layout == TargetLayout.Ryujinx ? "portable" : "user");
             if (!Directory.Exists(user)) return null;
             return new DeployTarget { Name = e.Name + " (portable)", Layout = e.Layout, Path = GameFolderFor(e.Layout, user) };
