@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using System.Text.Json;
 using Microsoft.Win32;
 using OotModStudio.Games;
@@ -158,7 +159,7 @@ public static class TargetAutoscan
         var clock = Stopwatch.StartNew();
 
         // quick pass: known places only
-        var switchFound = DeployTarget.Detect(AppData);
+        var switchFound = DeployTarget.Detect(AppDataForTests);
         var modes = QuickModes(AppData, LocalAppData);
         List<string> uninstall = Isolated ? [] : UninstallLocations();
         var exeFolders = new List<string>(uninstall);
@@ -321,10 +322,12 @@ public static class TargetAutoscan
 
     /// Where the installers say the emulators, ports and recomps are (their uninstall entries' InstallLocation): one
     /// pass over the registry for every kind.
-    static List<string> UninstallLocations()
+    static List<string> UninstallLocations() => OperatingSystem.IsWindows() ? UninstallLocationsWindows() : [];
+
+    [SupportedOSPlatform("windows")]
+    static List<string> UninstallLocationsWindows()
     {
         var res = new List<string>();
-        if (!OperatingSystem.IsWindows()) return res;
         string[] names = ["Ship of Harkinian", "2 Ship", "Zelda64Recomp", "Zelda 64: Recompiled", "Azahar", "Citra", "Lime3DS",
                           .. DeployTarget.KnownEmulators.Select(e => e.Name), .. RecompTargets.Known.Select(r => r.Name)];
         foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
