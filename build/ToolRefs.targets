@@ -4,7 +4,7 @@
        RESTBL Calculator: RestblCalculator-win-x64.zip), takes the libraries out (the calculator's from inside its
        single-file restbl.exe) into $(ToolRefs)toolbox and $(ToolRefs)restbl, and deletes the downloads. These copies are
        only compiled against; they are never copied into a build. -->
-  <UsingTask TaskName="FetchToolRefs" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+  <UsingTask TaskName="FetchToolRefs" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Folder ParameterType="System.String" Required="true" />
     </ParameterGroup>
@@ -75,7 +75,7 @@ finally { try { Directory.Delete(tmp, true); } catch (IOException) { } }
   </UsingTask>
 
   <Target Name="FetchToolRefs" BeforeTargets="ResolveAssemblyReferences"
-          Condition="!Exists('$(ToolRefs)toolbox\Syroot.NintenTools.NSW.Bfres.dll') Or !Exists('$(ToolRefs)restbl\RstbSharp.dll')">
+          Condition="!Exists('$(ToolRefs)toolbox/Syroot.NintenTools.NSW.Bfres.dll') Or !Exists('$(ToolRefs)restbl/RstbSharp.dll')">
     <FetchToolRefs Folder="$(ToolRefs)" />
   </Target>
 </Project>

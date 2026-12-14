@@ -75,11 +75,11 @@ public static partial class RequiredTools
     internal static void Register()
     {
         AssemblyLoadContext.Default.Resolving += Resolve;
-        NativeLibrary.SetDllImportResolver(typeof(RequiredTools).Assembly, ResolveNative);
+        if (OperatingSystem.IsWindows()) NativeLibrary.SetDllImportResolver(typeof(RequiredTools).Assembly, ResolveNative);
     }
 
-    /// The texture swizzle library that ships beside Toolbox.exe (tegra_swizzle by ScanMountGoat), used by the
-    /// texture decoder and writer.
+    /// The texture swizzle library that ships beside Toolbox.exe (tegra_swizzle by ScanMountGoat). No longer required
+    /// now that <see cref="Preview.Textures.TegraSwizzle"/> handles block-linear deswizzling in managed code.
     public const string SwizzleDll = "tegra_swizzle_x64.dll";
 
     /// Where the swizzle library is in a Toolbox folder: beside the exe, else in Lib. Null: not there.
@@ -93,7 +93,7 @@ public static partial class RequiredTools
 
     static IntPtr ResolveNative(string name, Assembly assembly, DllImportSearchPath? search)
     {
-        if (!name.StartsWith("tegra_swizzle", StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero;
+        if (!OperatingSystem.IsWindows() || !name.StartsWith("tegra_swizzle", StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero;
         if (InUse.Toolbox == null) Resolve(AssemblyLoadContext.Default, new AssemblyName("Syroot.BinaryData"));   // sets the folders from the settings
         if (SwizzleIn(InUse.Toolbox) is not { } file) return IntPtr.Zero;
         // a copy is loaded, so the Toolbox's own file stays free to be updated or deleted while the app runs
@@ -247,8 +247,6 @@ public static partial class RequiredTools
         if (!File.Exists(toolboxExe) && !Directory.Exists(toolboxExe)) return new(t, toolboxExe, null, $"Switch Toolbox isn't at {toolboxExe} any more.");
         if (ToolboxLibraries(toolboxExe) is not { } lib)
             return new(t, toolboxExe, null, $"The Switch Toolbox at {Path.GetDirectoryName(Path.GetFullPath(toolboxExe))} has no Syroot BFRES/BNTX libraries (Lib folder): it isn't a build the app can use.", true);
-        if (SwizzleIn(lib) == null)
-            return new(t, toolboxExe, null, $"The Switch Toolbox at {Path.GetDirectoryName(Path.GetFullPath(toolboxExe))} has no {SwizzleDll} beside Toolbox.exe: it isn't a build the app can use.", true);
         return Missing(lib, ToolboxNeeds) is { } miss
             ? new(t, toolboxExe, lib, $"The Switch Toolbox at {Path.GetDirectoryName(Path.GetFullPath(toolboxExe))} is a build the app can't use: {miss}.", true)
             : new(t, toolboxExe, lib, null);

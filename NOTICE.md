@@ -70,8 +70,13 @@ time.
   for: editing models by hand, and its Syroot libraries, which the app loads from Toolbox's `Lib` folder to read the
   game's model and texture containers: Syroot.NintenTools.NSW.Bfres and .NSW.Bntx ("(c) Syroot, licensed under MIT" in
   their file details), Syroot.Maths (MIT, Copyright (c) 2017-2018 Syroot) and Syroot.BinaryData (MIT, Copyright (c)
-  2017-2020 Syroot). The texture swizzle library that ships beside Toolbox.exe, tegra_swizzle_x64.dll
-  (tegra_swizzle by ScanMountGoat, MIT, https://github.com/ScanMountGoat/tegra_swizzle), is loaded from there too.
+  2017-2020 Syroot).
+
+## Tegra block-linear texture deswizzle
+`src/Preview/Textures/TegraSwizzle.cs` implements NVIDIA Tegra X1 and Tegra Orin block-linear GOB addressing directly
+in managed C#, matching the surface layout behaviour of `tegra_swizzle` by ScanMountGoat
+(https://github.com/ScanMountGoat/tegra_swizzle). The code is this project's own; none of `tegra_swizzle`'s code or
+binaries are included.
 
 ## Skeleton editor
 How the preview's skeleton editor handles (turning and moving joints, axis locks, fine drags, the wheel's twist, the

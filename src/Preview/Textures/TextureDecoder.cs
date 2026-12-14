@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Runtime.InteropServices;
 using BCnEncoder.Decoder;
 using BCnEncoder.Shared;
 using Syroot.NintenTools.NSW.Bntx;
@@ -8,7 +7,7 @@ using Syroot.NintenTools.NSW.Bntx.GFX;
 namespace OotModStudio.Preview.Textures;
 
 /// Decodes BNTX textures (mip 0, first array layer / depth slice) to RGBA8, top row first.
-/// Pipeline: Tegra/Orin block-linear deswizzle (tegra_swizzle_x64.dll, loaded from the Switch Toolbox folder: see RequiredTools) -> block/pixel decode.
+/// Pipeline: Tegra/Orin block-linear deswizzle (<see cref="TegraSwizzle"/>) -> block/pixel decode.
 /// The colour values are left as stored: sRGB textures keep sRGB-encoded bytes and set <see cref="DecodedTexture.Srgb"/>.
 /// Channel rules: BC4 / single-channel formats -> grey RGB with A=255; BC5 -> RG with B reconstructed as a unit normal Z.
 public static class TextureDecoder
@@ -213,28 +212,9 @@ public static class TextureDecoder
 
     // ------------------------------------------------------------------ deswizzle
 
-    [DllImport("tegra_swizzle_x64", EntryPoint = "deswizzle_block_linear")]
-    static extern unsafe void DeswizzleBlockLinearNative(ulong width, ulong height, ulong depth, byte* source, ulong sourceLength,
-        byte* destination, ulong destinationLength, ulong blockHeight, ulong bytesPerBlock, [MarshalAs(UnmanagedType.U1)] bool isOrin);
-
-    /// Block-linear -> linear blocks (first <paramref name="depth"/> slices). The source is copied into a zero-padded buffer
-    /// because the native code reads past the end of the image for partial GOBs.
-    public static unsafe byte[] Deswizzle(byte[] swizzled, int widthInBlocks, int heightInBlocks, int depth, int blockHeight, int bytesPerBlock, bool isOrin)
-    {
-        long outLen = (long)widthInBlocks * heightInBlocks * depth * bytesPerBlock;
-        var dst = new byte[outLen];
-        // Worst-case block-linear footprint: width rounded to 64 bytes, height to 8*blockHeight rows, plus slack.
-        long alignedW = ((long)widthInBlocks * bytesPerBlock + 63) / 64 * 64;
-        long alignedH = (heightInBlocks + 8L * blockHeight - 1) / (8L * blockHeight) * (8L * blockHeight);
-        long padLen = Math.Max(swizzled.Length, alignedW * alignedH * Math.Max(1, depth) * 2) + (1 << 20);
-        var src = new byte[padLen];
-        Buffer.BlockCopy(swizzled, 0, src, 0, swizzled.Length);
-        fixed (byte* s = src)
-        fixed (byte* d = dst)
-            DeswizzleBlockLinearNative((ulong)widthInBlocks, (ulong)heightInBlocks, (ulong)depth, s, (ulong)src.Length, d, (ulong)dst.Length,
-                (ulong)blockHeight, (ulong)bytesPerBlock, isOrin);
-        return dst;
-    }
+    /// Block-linear -> linear blocks (first <paramref name="depth"/> slices).
+    public static byte[] Deswizzle(byte[] swizzled, int widthInBlocks, int heightInBlocks, int depth, int blockHeight, int bytesPerBlock, bool isOrin) =>
+        TegraSwizzle.DeswizzleBlockLinear(swizzled, widthInBlocks, heightInBlocks, depth, blockHeight, bytesPerBlock, isOrin);
 
     // ------------------------------------------------------------------ ASTC
 
