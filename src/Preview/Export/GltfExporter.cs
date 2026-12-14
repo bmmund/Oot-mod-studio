@@ -1,4 +1,3 @@
-using System.Drawing.Imaging;
 using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -385,13 +384,7 @@ public static class GltfExporter
         (r.HiddenMeshes > 0 ? $"; {r.HiddenMeshes} mesh(es) on hidden alternate-form bones are marked [hidden]" : "") +
         (r.TextureFolder != "" ? $"; every texture as PNG (colour, normal, roughness, occlusion…) in {r.TextureFolder}" : "");
 
-    static byte[] EncodePng(DecodedTexture d)
-    {
-        using var bmp = Png.ToBitmap(d);
-        using var ms = new MemoryStream();
-        bmp.Save(ms, ImageFormat.Png);
-        return ms.ToArray();
-    }
+    static byte[] EncodePng(DecodedTexture d) => ImageCodec.EncodePng(d.Rgba, d.Width, d.Height);
 
     static string SafeFile(string name)
     {

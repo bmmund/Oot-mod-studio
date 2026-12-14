@@ -15,6 +15,8 @@ static class Program
     static int Main(string[] args)
     {
         MainThreadId = Environment.CurrentManagedThreadId;
+        Gui.WindowsImageCodec.Register();
+        Gui.WindowsAudioHost.Register();
         // "Open with" (or dragged onto the exe): any file or folder the app knows starts the GUI with it - a model on the
         // import screen, a mod package on the mod review, anything else where a drop of it goes (OpenAtStartup)
         var open = args.Length == 1 ? OpenWith(args[0]) : null;

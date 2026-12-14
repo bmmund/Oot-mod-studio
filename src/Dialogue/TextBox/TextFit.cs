@@ -37,8 +37,8 @@ public sealed class TextFit
     /// The measure of the game's talk window.
     public static TextFit For(TextBoxAssets a)
     {
-        var box = TextBoxPainter.MessageArea(a);
-        return new TextFit(c => a.Glyph(c) is { } g ? g.Glyph.Advance / g.Font.UnitsPerEm : TextBoxPainter.FallbackAdvance(c), box.FontSize, box.CharSpace, box.Width,
+        var box = TextBoxMetrics.MessageArea(a);
+        return new TextFit(c => a.Glyph(c) is { } g ? g.Glyph.Advance / g.Font.UnitsPerEm : TextBoxMetrics.FallbackAdvance(c), box.FontSize, box.CharSpace, box.Width,
             known: c => char.IsWhiteSpace(c) || char.IsControl(c) || a.Glyph(c) != null);
     }
 

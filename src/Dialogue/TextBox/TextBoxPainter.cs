@@ -1,7 +1,9 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using OotModStudio.Gui.Schedule;
 
 namespace OotModStudio.Dialogue.TextBox;
 
@@ -101,97 +103,10 @@ public static class TextBoxPainter
     public static float Duration(TextBoxAssets a, string animation, string? layout = null) =>
         a.Layouts.TryGetValue(layout ?? TextBoxAssets.DialogLayout, out var l) && l.Animations.TryGetValue(animation, out var an) ? an.Frames / TextBoxApprox.FramesPerSecond : 0f;
 
-    public const string MessagePane = "T_Message_00", NamePane = "T_Name_00", PromptPane = "Pa_ABtn_00", PromptLayout = "PaABtn_00";
+    public const string MessagePane = TextBoxMetrics.MessagePane, NamePane = "T_Name_00", PromptPane = "Pa_ABtn_00", PromptLayout = "PaABtn_00";
 
-    // ------------------------------------------------------------------ pane state
-
-    sealed class PaneState
-    {
-        public float X, Y, Sx, Sy, Rot, W, H, Alpha;
-        public bool Visible;
-        public BuilColor White, Black, Top, Bottom;
-        public BuilTexSrt[] Srt = [];
-        public float FontW, FontH, CharSpace, LineSpace;
-    }
-
-    /// One layout with its animated values.
-    sealed class Instance
-    {
-        public readonly BuilLayout L;
-        public readonly PaneState[] S;
-        public readonly Dictionary<int, Instance> Parts = [];
-
-        public Instance(BuilLayout l, TextBoxAssets a, int depth = 0)
-        {
-            L = l;
-            S = new PaneState[l.Panes.Count];
-            for (int i = 0; i < S.Length; i++)
-            {
-                var p = l.Panes[i];
-                var st = new PaneState { X = p.X, Y = p.Y, Sx = p.ScaleX, Sy = p.ScaleY, Rot = p.Rotation, W = p.Width, H = p.Height, Alpha = p.Alpha, Visible = p.Visible };
-                if (p.Material is { } m)
-                {
-                    st.White = m.White; st.Black = m.Black;
-                    st.Srt = m.Srt.Select(x => new BuilTexSrt { ScaleX = x.ScaleX, ScaleY = x.ScaleY, TransX = x.TransX, TransY = x.TransY, Rotation = x.Rotation }).ToArray();
-                }
-                if (p.Text is { } t) { st.FontW = t.SizeW; st.FontH = t.SizeH; st.CharSpace = t.CharSpace; st.LineSpace = t.LineSpace; st.Top = t.Top; st.Bottom = t.Bottom; }
-                S[i] = st;
-                if (p.Part is { } part && depth < 4 && a.Layouts.TryGetValue(part.Layout, out var pl)) Parts[i] = new Instance(pl, a, depth + 1);
-            }
-        }
-
-        public void Apply(string animation, float frame)
-        {
-            if (!L.Animations.TryGetValue(animation, out var an)) return;
-            if (an.Loop && an.Frames > 0) { frame %= an.Frames; if (frame < 0) frame += an.Frames; }
-            else frame = Math.Clamp(frame, 0, an.Frames);
-            foreach (var t in an.Targets)
-            {
-                var st = S[t.Pane];
-                for (int c = 0; c < t.Offsets.Length; c++)
-                {
-                    float f = frame;
-                    // a looping curve whose keys start before frame 0: those keys are the end of the loop
-                    if (an.Loop && t.Curves[c] is { Times.Length: > 0 } cu && cu.Times[0] < 0 && f - an.Frames >= cu.Times[0]) f -= an.Frames;
-                    Set(st, t, t.Offsets[c], t.Eval(c, f));
-                }
-            }
-        }
-
-        static void Set(PaneState st, BuilTarget t, int off, float v)
-        {
-            if (!t.PaneLevel)
-            {
-                if (t.Slot >= st.Srt.Length) return;
-                var srt = st.Srt[t.Slot];
-                switch (t.Property)
-                {
-                    case BuilProp.TexScale: if (off == 0) srt.ScaleX = v; else if (off == 4) srt.ScaleY = v; break;
-                    case BuilProp.TexTranslate: if (off == 0) srt.TransX = v; else if (off == 4) srt.TransY = v; break;
-                    case BuilProp.TexRotate: if (off == 0) srt.Rotation = v; break;
-                }
-                return;
-            }
-            switch (t.Property)
-            {
-                case BuilProp.Scale: if (off == 0) st.Sx = v; else if (off == 4) st.Sy = v; break;
-                case BuilProp.Translate: if (off == 0) st.X = v; else if (off == 4) st.Y = v; break;
-                case BuilProp.Rotate: if (off == 8) st.Rot = v; break;
-                case BuilProp.Size: if (off == 0) st.W = v; else if (off == 4) st.H = v; break;
-                case BuilProp.Visible: st.Visible = v >= 0.5f; break;
-                case BuilProp.Alpha: st.Alpha = v; break;
-                case BuilProp.WhiteColor: st.White = With(st.White, off, v); break;
-                case BuilProp.BlackColor: st.Black = With(st.Black, off, v); break;
-                case BuilProp.TextColorTop: st.Top = With(st.Top, off, v); break;
-                case BuilProp.TextColorBottom: st.Bottom = With(st.Bottom, off, v); break;
-                case BuilProp.FontSize: if (off == 0) st.FontW = v; else if (off == 4) st.FontH = v; break;
-                case BuilProp.CharSpace: st.CharSpace = v; break;
-                case BuilProp.LineSpace: st.LineSpace = v; break;
-            }
-        }
-
-        static BuilColor With(BuilColor c, int off, float v) => off switch { 0 => c with { R = v }, 4 => c with { G = v }, 8 => c with { B = v }, 12 => c with { A = v }, _ => c };
-    }
+    [ModuleInitializer]
+    internal static void RegisterFallback() => TextBoxMetrics.FallbackAdvanceHook = static c => Fallback(c).Advance / 1000f;
 
     // ------------------------------------------------------------------ the scene
 
@@ -199,7 +114,7 @@ public static class TextBoxPainter
     {
         readonly TextBoxAssets _a;
         readonly TextBoxState _s;
-        readonly Instance _main;
+        readonly TextBoxMetrics.LayoutInstance _main;
         readonly Laid? _name;
         readonly BuilColor _truthText;
         readonly PictureCache? _cache;
@@ -207,12 +122,12 @@ public static class TextBoxPainter
         public Scene(TextBoxAssets a, TextBoxState s, PictureCache? cache = null)
         {
             _a = a; _s = s; _cache = cache;
-            _main = new Instance(a.Dialog, a);
+            _main = new TextBoxMetrics.LayoutInstance(a.Dialog, a);
             float fps = TextBoxApprox.FramesPerSecond;
             bool hasName = !string.IsNullOrWhiteSpace(s.Speaker);
 
             // the Truth window's own text colour (for {color:1})
-            var probe = new Instance(a.Dialog, a, depth: 99);
+            var probe = new TextBoxMetrics.LayoutInstance(a.Dialog, a, depth: 99);
             probe.Apply("Type", TextBoxApprox.WindowType(true, false));
             _truthText = a.Dialog.Find(MessagePane) is { } mp ? probe.S[mp.Index].Top : new BuilColor(0.64f, 0.6f, 0.88f, 1);
 
@@ -258,7 +173,7 @@ public static class TextBoxPainter
 
         public void Draw(Graphics g, Matrix3x2 world) => DrawPane(g, _main, 0, world, 1f);
 
-        void DrawPane(Graphics g, Instance inst, int index, Matrix3x2 parent, float parentAlpha)
+        void DrawPane(Graphics g, TextBoxMetrics.LayoutInstance inst, int index, Matrix3x2 parent, float parentAlpha)
         {
             var pane = inst.L.Panes[index];
             var st = inst.S[index];
@@ -281,7 +196,7 @@ public static class TextBoxPainter
 
         // -------------------------------------------------------------- pictures
 
-        void DrawPicture(Graphics g, string layout, BuilPane pane, PaneState st, RectangleF rect, Matrix3x2 world, float alpha)
+        void DrawPicture(Graphics g, string layout, BuilPane pane, TextBoxMetrics.PaneState st, RectangleF rect, Matrix3x2 world, float alpha)
         {
             var mat = pane.Material!;
             if (mat.Textures.Length == 0 || rect.Width <= 0 || rect.Height <= 0) return;
@@ -344,7 +259,7 @@ public static class TextBoxPainter
 
         /// The picture as premultiplied BGRA: its textures (each through its own SRT) multiplied together, coloured
         /// black + (white - black) x texture, times the corner colours and the alpha.
-        static int[] Compose(BuilMaterial mat, PaneState st, GameTexture[] tex, int pw, int ph, float alpha, bool slice)
+        static int[] Compose(BuilMaterial mat, TextBoxMetrics.PaneState st, GameTexture[] tex, int pw, int ph, float alpha, bool slice)
         {
             int n = tex.Length;
             var lw = new int[n]; var lh = new int[n]; var data = new byte[n][];
@@ -439,7 +354,7 @@ public static class TextBoxPainter
 
         // -------------------------------------------------------------- text
 
-        void DrawText(Graphics g, BuilPane pane, PaneState st, RectangleF rect, Matrix3x2 world, float alpha)
+        void DrawText(Graphics g, BuilPane pane, TextBoxMetrics.PaneState st, RectangleF rect, Matrix3x2 world, float alpha)
         {
             Laid? laid; int revealed = int.MaxValue;
             bool message = false;
@@ -505,30 +420,14 @@ public static class TextBoxPainter
 
     // ------------------------------------------------------------------ text layout
 
-    internal readonly record struct LaidGlyph(GameGlyph Glyph, float X, float Baseline, float Scale, int Color, int Index, float Right);
+    internal readonly record struct LaidGlyph(GlyphOutline Glyph, float X, float Baseline, float Scale, int Color, int Index, float Right);
 
     const int OverflowMark = int.MinValue + 1;
 
-    /// The message text pane of the talk window as the layout has it: its size, the font's em height, and the
-    /// spacing after characters and between lines.
-    /// CentreX: where the pane's centre is, left (-) or right (+) of the canvas centre, with its parents' offsets
-    /// added up (its own and its parents' scale and rotation are not applied: they are 1 and 0 for this pane).
-    public readonly record struct MessageBox(float Width, float Height, float FontSize, float CharSpace, float LineSpace, float CentreX = 0);
-
-    public static MessageBox MessageArea(TextBoxAssets a, bool truth = false)
-    {
-        var main = new Instance(a.Dialog, a, depth: 99);
-        main.Apply("Type", TextBoxApprox.WindowType(truth, true));
-        var pane = a.Dialog.Find(MessagePane) ?? throw new InvalidDataException("The talk window has no message text.");
-        var st = main.S[pane.Index];
-        float x = 0;
-        for (int i = pane.Index, guard = 0; i >= 0 && i < a.Dialog.Panes.Count && guard < 64; i = a.Dialog.Panes[i].Parent, guard++) x += main.S[i].X;
-        x += pane.OriginX switch { 0 => st.W / 2, 2 => -st.W / 2, _ => 0 };
-        return new MessageBox(st.W, st.H, st.FontH, st.CharSpace, st.LineSpace, x);
-    }
+    public static TextBoxMetrics.MessageBox MessageArea(TextBoxAssets a, bool truth = false) => TextBoxMetrics.MessageArea(a, truth);
 
     /// How far a character the game's fonts lack moves the pen, in ems.
-    public static float FallbackAdvance(char c) => Fallback(c).Advance / 1000f;
+    public static float FallbackAdvance(char c) => TextBoxMetrics.FallbackAdvance(c);
 
     internal sealed class Laid
     {
@@ -569,7 +468,11 @@ public static class TextBoxPainter
             foreach (var (c, color, sz, idx) in line)
             {
                 float em = fontSize * sz / 100f;
-                if (a.Glyph(c) is { } g) { if (!g.Glyph.Empty) laid.Glyphs.Add(new LaidGlyph(g.Glyph, x, baseline, em / g.Font.UnitsPerEm, color, idx, x + Advance(c, sz) - charSpace * sz / 100f)); }
+                if (a.Glyph(c) is { } g)
+                {
+                    if (GameFontOutlines.For(g.Font).Outline(c) is { Empty: false } o)
+                        laid.Glyphs.Add(new LaidGlyph(o, x, baseline, em / g.Font.UnitsPerEm, color, idx, x + Advance(c, sz) - charSpace * sz / 100f));
+                }
                 else { var f = Fallback(c); if (!f.Empty) laid.Glyphs.Add(new LaidGlyph(f, x, baseline, em / 1000f, color, idx, x + Advance(c, sz) - charSpace * sz / 100f)); }
                 x += Advance(c, sz);
             }
@@ -581,15 +484,15 @@ public static class TextBoxPainter
         return laid;
     }
 
-    static readonly Dictionary<char, GameGlyph> FallbackGlyphs = [];
+    static readonly Dictionary<char, GlyphOutline> FallbackGlyphs = [];
 
     /// A character the game's fonts lack (the user typed it): drawn in a system face so that it shows at all.
-    static GameGlyph Fallback(char c)
+    static GlyphOutline Fallback(char c)
     {
         lock (FallbackGlyphs)
         {
             if (FallbackGlyphs.TryGetValue(c, out var g)) return g;
-            g = new GameGlyph { Advance = char.IsWhiteSpace(c) || char.IsControl(c) ? 250 : 600 };
+            g = new GlyphOutline { Advance = char.IsWhiteSpace(c) || char.IsControl(c) ? 250 : 600 };
             if (!char.IsWhiteSpace(c) && !char.IsControl(c) && !char.IsSurrogate(c))
                 try
                 {

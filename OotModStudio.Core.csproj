@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <Compile Include="src/**/*.cs"
-             Exclude="src/Gui/**/*.cs;src/Preview/Render/**/*.cs;src/Program.cs;src/Workspace/DesktopShortcut.cs;src/Workspace/NewBuildShortcut.cs;src/Workspace/SingleInstance.cs" />
+             Exclude="src/Gui/**/*.cs;src/Preview/Render/**/*.cs;src/Program.cs;src/Workspace/DesktopShortcut.cs;src/Workspace/NewBuildShortcut.cs;src/Workspace/SingleInstance.cs;src/Dialogue/TextBox/TextBoxPainter.cs;src/Sound/Audio/WavePlayer.cs" />
     <!-- Pure domain helpers with zero WinForms/OpenGL dependencies, kept in place for minimal merge-conflict risk. -->
     <Compile Include="src/Gui/Catalog/PartGroups.cs;src/Gui/Catalog/ClipPlayback.cs;src/Preview/Render/JointPoses.cs" />
   </ItemGroup>

@@ -27,6 +27,7 @@
     <Compile Include="src/Preview/Render/**/*.cs" Exclude="src/Preview/Render/JointPoses.cs" />
     <Compile Include="src/Program.cs" />
     <Compile Include="src/Workspace/DesktopShortcut.cs;src/Workspace/NewBuildShortcut.cs;src/Workspace/SingleInstance.cs" />
+    <Compile Include="src/Dialogue/TextBox/TextBoxPainter.cs;src/Sound/Audio/WavePlayer.cs" />
   </ItemGroup>
 
   <!-- ReadyToRun on publish: the code is compiled ahead, so less is compiled at start-up (on a scratch publish the time to

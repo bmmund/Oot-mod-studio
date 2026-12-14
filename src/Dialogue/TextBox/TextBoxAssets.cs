@@ -1,5 +1,3 @@
-using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
 using OotModStudio.Catalog;
 using OotModStudio.Preview;
 using OotModStudio.Preview.Textures;
@@ -134,7 +132,7 @@ public sealed class TextBoxAssets
             return task;
         }, cancel);
 
-    /// One <see cref="GameFont"/> per font file for the life of the process (each registers the font with Windows).
+    /// One <see cref="GameFont"/> per font file for the life of the process.
     static GameFont SharedFont(string face, byte[] sfnt)
     {
         string key = face + ":" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(sfnt), 0, 8);
@@ -211,19 +209,20 @@ public sealed class TextBoxAssets
         var result = new Dictionary<string, GameTexture>(StringComparer.Ordinal);
         missing = [];
         // the cache: manifest = key line, then one "name" or "!name" (not in the archive) per line
-        try
-        {
-            if (File.Exists(manifest) && File.ReadAllLines(manifest) is { Length: > 0 } lines && lines[0] == key)
+        if (ImageCodec.HasDecoder)
+            try
             {
-                foreach (string line in lines.Skip(1))
+                if (File.Exists(manifest) && File.ReadAllLines(manifest) is { Length: > 0 } lines && lines[0] == key)
                 {
-                    if (line.StartsWith('!')) { missing.Add(line[1..]); continue; }
-                    result[line] = FromPng(line, Path.Combine(dir, line + ".png"));
+                    foreach (string line in lines.Skip(1))
+                    {
+                        if (line.StartsWith('!')) { missing.Add(line[1..]); continue; }
+                        result[line] = FromPng(line, Path.Combine(dir, line + ".png"));
+                    }
+                    if (result.Count + missing.Count == names.Count) return result;
                 }
-                if (result.Count + missing.Count == names.Count) return result;
             }
-        }
-        catch (Exception) { /* a damaged cache is rebuilt */ }
+            catch (Exception) { /* a damaged cache is rebuilt */ }
         result.Clear(); missing.Clear();
 
         progress?.Report("Unpacking the game's UI textures (first time only, this takes a while)…");
@@ -240,15 +239,16 @@ public sealed class TextBoxAssets
             var dec = TextureDecoder.Decode(tex, out string? error) ?? throw new InvalidDataException($"The texture {name} could not be decoded: {error}");
             result[name] = FromDecoded(dec, tex);
         }
-        try
-        {
-            Directory.CreateDirectory(dir);
-            var lines = new List<string> { key };
-            foreach (var (name, tex) in result) { SavePng(tex, Path.Combine(dir, name + ".png")); lines.Add(name); }
-            lines.AddRange(missing.Select(m => "!" + m));
-            File.WriteAllLines(manifest, lines);
-        }
-        catch (Exception) { /* no cache: the next start decodes again */ }
+        if (ImageCodec.HasPngEncoder)
+            try
+            {
+                Directory.CreateDirectory(dir);
+                var lines = new List<string> { key };
+                foreach (var (name, tex) in result) { SavePng(tex, Path.Combine(dir, name + ".png")); lines.Add(name); }
+                lines.AddRange(missing.Select(m => "!" + m));
+                File.WriteAllLines(manifest, lines);
+            }
+            catch (Exception) { /* no cache: the next start decodes again */ }
         return result;
     }
 
@@ -271,47 +271,12 @@ public sealed class TextBoxAssets
         return (byte)((s <= 0.04045f ? s / 12.92f : MathF.Pow((s + 0.055f) / 1.055f, 2.4f)) * 255f + 0.5f);
     }).ToArray();
 
-    static void SavePng(GameTexture tex, string path)
-    {
-        using var bmp = new Bitmap(tex.Width, tex.Height, PixelFormat.Format32bppArgb);
-        var data = bmp.LockBits(new Rectangle(0, 0, tex.Width, tex.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-        try
-        {
-            var row = new byte[tex.Width * 4];
-            for (int y = 0; y < tex.Height; y++)
-            {
-                for (int x = 0; x < tex.Width; x++)
-                {
-                    int i = (y * tex.Width + x) * 4, o = x * 4;
-                    row[o] = tex.Rgba[i + 2]; row[o + 1] = tex.Rgba[i + 1]; row[o + 2] = tex.Rgba[i]; row[o + 3] = tex.Rgba[i + 3];
-                }
-                Marshal.Copy(row, 0, data.Scan0 + y * data.Stride, row.Length);
-            }
-        }
-        finally { bmp.UnlockBits(data); }
-        bmp.Save(path, ImageFormat.Png);
-    }
+    static void SavePng(GameTexture tex, string path) =>
+        File.WriteAllBytes(path, ImageCodec.EncodePng(tex.Rgba, tex.Width, tex.Height));
 
     static GameTexture FromPng(string name, string path)
     {
-        using var bmp = new Bitmap(path);
-        int w = bmp.Width, h = bmp.Height;
-        var rgba = new byte[w * h * 4];
-        var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-        try
-        {
-            var row = new byte[w * 4];
-            for (int y = 0; y < h; y++)
-            {
-                Marshal.Copy(data.Scan0 + y * data.Stride, row, 0, row.Length);
-                for (int x = 0; x < w; x++)
-                {
-                    int i = (y * w + x) * 4, o = x * 4;
-                    rgba[i] = row[o + 2]; rgba[i + 1] = row[o + 1]; rgba[i + 2] = row[o]; rgba[i + 3] = row[o + 3];
-                }
-            }
-        }
-        finally { bmp.UnlockBits(data); }
-        return new GameTexture(name, w, h, rgba);
+        var dec = ImageCodec.Decode(File.ReadAllBytes(path)) ?? throw new InvalidDataException($"Could not decode cached texture {path}.");
+        return new GameTexture(name, dec.Width, dec.Height, dec.Rgba);
     }
 }

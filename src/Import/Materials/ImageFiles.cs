@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using BCnEncoder.Decoder;
 using BCnEncoder.Shared;
+using OotModStudio.Preview.Textures;
 using OotModStudio.Workspace;
 
 namespace OotModStudio.Import.Materials;
@@ -81,7 +82,7 @@ public sealed record RgbaImage(int W, int H, byte[] Rgba)
     }
 }
 
-/// The one image decoder of the import: PNG, JPG, BMP, GIF, TIFF (System.Drawing), TGA and DDS (read here), PSD and
+/// The one image decoder of the import: PNG, JPG, BMP, GIF, TIFF (via <see cref="ImageCodec"/>), TGA and DDS (read here), PSD and
 /// WebP (converted to PNG by headless Blender, cached). Never throws; returns null and a reason when it can't read.
 public static class ImageFiles
 {
@@ -116,38 +117,19 @@ public static class ImageFiles
             if (!known && (hintExt == ".tga" || LooksLikeTga(data))) return DecodeTga(data, out error);
             if (data.Length >= 4 && data[0] == '8' && data[1] == 'B' && data[2] == 'P' && data[3] == 'S') { error = "PSD needs converting (save it as PNG, or install Blender)"; return null; }
             if (data.Length >= 12 && data[0] == 'R' && data[1] == 'I' && data[8] == 'W' && data[9] == 'E') { error = "WebP needs converting (save it as PNG, or install Blender)"; return null; }
-            return DecodeSystemDrawing(data, out error);
+            return DecodeHost(data, out error);
         }
         catch (Exception e) { error = e.Message; return null; }
     }
 
-    static RgbaImage? DecodeSystemDrawing(byte[] data, out string? error)
+    static RgbaImage? DecodeHost(byte[] data, out string? error)
     {
         error = null;
+        if (!ImageCodec.HasDecoder) { error = "no image decoder is registered on this host"; return null; }
         try
         {
-            using var ms = new MemoryStream(data);
-            using var src = new System.Drawing.Bitmap(ms);
-            using var bmp = src.Clone(new System.Drawing.Rectangle(0, 0, src.Width, src.Height), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            // (Width and Height are GDI+ calls: read once, not per pixel)
-            int w = bmp.Width, h = bmp.Height;
-            var bd = bmp.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            var rgba = new byte[w * h * 4];
-            var row = new byte[w * 4];
-            try
-            {
-                for (int y = 0; y < h; y++)
-                {
-                    System.Runtime.InteropServices.Marshal.Copy(bd.Scan0 + y * bd.Stride, row, 0, row.Length);
-                    for (int x = 0; x < w; x++)
-                    {
-                        int o = (y * w + x) * 4;
-                        rgba[o] = row[x * 4 + 2]; rgba[o + 1] = row[x * 4 + 1]; rgba[o + 2] = row[x * 4]; rgba[o + 3] = row[x * 4 + 3];   // BGRA -> RGBA
-                    }
-                }
-            }
-            finally { bmp.UnlockBits(bd); }
-            return new RgbaImage(w, h, rgba);
+            if (ImageCodec.Decode(data) is not { } d) { error = "unreadable image"; return null; }
+            return new RgbaImage(d.Width, d.Height, d.Rgba);
         }
         catch (Exception e) { error = $"unreadable image ({e.Message})"; return null; }
     }

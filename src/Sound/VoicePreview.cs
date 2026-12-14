@@ -7,7 +7,7 @@ using OotModStudio.Sound.Audio;
 namespace OotModStudio.Sound;
 
 /// Plays a voice cue for the editor: decodes its BWAV (DSP-ADPCM, see <see cref="DspAdpcm"/>) to a 16-bit WAV and
-/// plays it on the app's one player (<see cref="WavePlayer"/>). Decoded WAVs go in the cache the audio editor's
+/// plays it on the host's player (<c>WavePlayer</c> on Windows). Decoded WAVs go in the cache the audio editor's
 /// sounds share (<see cref="WavCache"/>), keyed by what the bank and stream reads would return, so a mod rebuilt since
 /// plays its new version. The first lookup of a
 /// cue that isn't Link's (Vo_PlChild_/Vo_PlAdult_) or named after its NV_ bank reads every voice bank once per dump,
@@ -143,24 +143,13 @@ public static class VoicePreview
 
     // ------------------------------------------------------------------ playing
 
-    static readonly object PlayGate = new();
-    static readonly WavePlayer Player = new();
+    internal static Func<byte[], bool>? PlayHook;
+    internal static Action? StopHook;
 
-    /// Plays a WAV and returns at once; the sound plays in the background. It plays on the app's one player
-    /// (<see cref="WavePlayer"/>), so whatever else was playing (another ▶, the Audio tab's bar) stops. Never throws
-    /// for a bad device or bad data: returns false.
-    public static bool Play(byte[] wav)
-    {
-        lock (PlayGate)
-        {
-            if (wav == null || wav.Length <= 44 || !Player.Load(wav)) return false;
-            Player.Play();
-            return Player.Ok;
-        }
-    }
+    /// Plays a WAV and returns at once; the sound plays in the background. On Windows it plays on the app's one
+    /// player (<c>WavePlayer</c>), wired by <c>Gui.WindowsAudioHost</c>, so whatever else was playing (another ▶,
+    /// the Audio tab's bar) stops. Never throws for a bad device, bad data, or missing audio host: returns false.
+    public static bool Play(byte[] wav) => PlayHook?.Invoke(wav) ?? false;
 
-    public static void Stop()
-    {
-        lock (PlayGate) Player.Stop();
-    }
+    public static void Stop() => StopHook?.Invoke();
 }
