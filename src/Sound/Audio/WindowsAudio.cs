@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
 namespace OotModStudio.Sound.Audio;
 
@@ -13,17 +14,19 @@ static unsafe class WindowsAudio
         Audio = new("73647561-0000-0010-8000-00aa00389b71"), PcmFormat = new("00000001-0000-0010-8000-00aa00389b71"),
         ChannelCount = new("37e48bf5-645e-4c5b-89de-ada9e29b696a"), SampleRate = new("5faeeae7-0290-4c31-9e8a-c534f68d9dba"), Bits = new("f2deb57f-40fa-4764-aa33-ed4f2d1ff669");
 
-    [DllImport("mfplat.dll")] static extern int MFStartup(uint version, uint flags);
-    [DllImport("mfplat.dll")] static extern int MFShutdown();
-    [DllImport("mfplat.dll")] static extern int MFCreateMediaType(out IntPtr type);
-    [DllImport("mfreadwrite.dll", CharSet = CharSet.Unicode)] static extern int MFCreateSourceReaderFromURL(string url, IntPtr attributes, out IntPtr reader);
+    [SupportedOSPlatform("windows")] [DllImport("mfplat.dll")] static extern int MFStartup(uint version, uint flags);
+    [SupportedOSPlatform("windows")] [DllImport("mfplat.dll")] static extern int MFShutdown();
+    [SupportedOSPlatform("windows")] [DllImport("mfplat.dll")] static extern int MFCreateMediaType(out IntPtr type);
+    [SupportedOSPlatform("windows")] [DllImport("mfreadwrite.dll", CharSet = CharSet.Unicode)] static extern int MFCreateSourceReaderFromURL(string url, IntPtr attributes, out IntPtr reader);
 
     /// The file's sound. <see cref="InvalidDataException"/> when Windows can't decode it (or it has no sound).
     public static AudioImport.Pcm Read(string file)
     {
+        string name = Path.GetFileName(file);
+        if (!OperatingSystem.IsWindows())
+            throw new NotSupportedException($"{name}: decoding audio formats other than .wav and .ogg requires Windows Media Foundation. Convert the file to .wav or .ogg.");
         // Media Foundation's objects want a multi-threaded apartment: a thread of its own when called from the window's
         if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA) return Task.Run(() => Read(file)).GetAwaiter().GetResult();
-        string name = Path.GetFileName(file);
         try
         {
             Check(MFStartup(0x00020070, 1), name);
@@ -43,6 +46,7 @@ static unsafe class WindowsAudio
     static void Set(IntPtr type, Guid key, uint value) => Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<IntPtr, Guid*, uint, int>)Table(type)[21])(type, &key, value));
     static uint Get(IntPtr type, Guid key) { uint v; return ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, uint*, int>)Table(type)[7])(type, &key, &v) < 0 ? 0 : v; }
 
+    [SupportedOSPlatform("windows")]
     static AudioImport.Pcm Decode(string path, string name)
     {
         IntPtr reader = IntPtr.Zero, want = IntPtr.Zero;

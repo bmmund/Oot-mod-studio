@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
 
 namespace OotModStudio.Workspace;
@@ -78,7 +79,10 @@ public static class Throttle
         return Volumes.GetOrAdd(root, SeekPenalty);
     }
 
-    static bool SeekPenalty(string root)
+    static bool SeekPenalty(string root) => OperatingSystem.IsWindows() && SeekPenaltyWindows(root);
+
+    [SupportedOSPlatform("windows")]
+    static bool SeekPenaltyWindows(string root)
     {
         // a UNC share (\\server\share\) is as slow to seek as a hard disk from here
         if (root.StartsWith(@"\\", StringComparison.Ordinal) || root.Length < 2 || root[1] != ':') return true;
@@ -103,9 +107,11 @@ public static class Throttle
     [StructLayout(LayoutKind.Sequential)]
     struct DeviceSeekPenaltyDescriptor { public uint Version; public uint Size; [MarshalAs(UnmanagedType.U1)] public byte IncursSeekPenalty; }
 
+    [SupportedOSPlatform("windows")]
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
 
+    [SupportedOSPlatform("windows")]
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool DeviceIoControl(SafeFileHandle h, uint code, ref StoragePropertyQuery inBuf, int inSize,
                                        ref DeviceSeekPenaltyDescriptor outBuf, int outSize, out int returned, IntPtr overlapped);

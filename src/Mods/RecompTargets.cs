@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using System.Text.Json;
 
 namespace OotModStudio.Mods;
@@ -483,24 +484,27 @@ public static class RecompTargets
             }
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
-        if (registry && OperatingSystem.IsWindows())
-        {
-            foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
-            {
-                try
-                {
-                    using var un = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
-                    if (un == null) continue;
-                    foreach (var name in un.GetSubKeyNames())
-                    {
-                        using var k = un.OpenSubKey(name);
-                        if (k?.GetValue("DisplayName") is string dn && Known.Any(r => dn.Contains(r.Name, StringComparison.OrdinalIgnoreCase)) &&
-                            k.GetValue("InstallLocation") is string loc) hints.Add(loc);
-                    }
-                }
-                catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
-            }
-        }
+        if (registry && OperatingSystem.IsWindows()) AddUninstallHints(hints);
         return hints;
+    }
+
+    [SupportedOSPlatform("windows")]
+    static void AddUninstallHints(List<string> hints)
+    {
+        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+        {
+            try
+            {
+                using var un = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
+                if (un == null) continue;
+                foreach (var name in un.GetSubKeyNames())
+                {
+                    using var k = un.OpenSubKey(name);
+                    if (k?.GetValue("DisplayName") is string dn && Known.Any(r => dn.Contains(r.Name, StringComparison.OrdinalIgnoreCase)) &&
+                        k.GetValue("InstallLocation") is string loc) hints.Add(loc);
+                }
+            }
+            catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        }
     }
 }

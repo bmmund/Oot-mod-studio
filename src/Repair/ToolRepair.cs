@@ -214,13 +214,14 @@ public static class ToolRepair
         {
             places.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip"));
             places.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "7-Zip"));
-            foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
-                try
-                {
-                    using var k = hive.OpenSubKey(@"Software\7-Zip");
-                    foreach (var v in new[] { "Path64", "Path" }) if (k?.GetValue(v) is string { Length: > 0 } p) places.Add(p);
-                }
-                catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+            if (OperatingSystem.IsWindows())
+                foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                    try
+                    {
+                        using var k = hive.OpenSubKey(@"Software\7-Zip");
+                        foreach (var v in new[] { "Path64", "Path" }) if (k?.GetValue(v) is string { Length: > 0 } p) places.Add(p);
+                    }
+                    catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
         }
         string? exe = places.Select(p => Path.Combine(p, "7z.exe")).FirstOrDefault(File.Exists);
         if (exe == null && KnownGood.Get("7zip") is { } known) exe = File.Exists(known.Path) ? known.Path : MovedFinder.FindFile(known.Path, _ => true);

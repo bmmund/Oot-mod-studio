@@ -230,7 +230,32 @@ public static class ModInspector
         return string.IsNullOrWhiteSpace(n) ? "Mod" : n;
     }
 
-    static string? SevenZip() => Repair.ToolRepair.SevenZip();
+    static string? SevenZip()
+    {
+        if (OperatingSystem.IsWindows()) return Repair.ToolRepair.SevenZip();
+        string[] names = ["7zz", "7z"];
+        foreach (var dir in new[] { "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin" })
+            foreach (var name in names)
+                if (Path.Combine(dir, name) is var p && IsUnixExecutable(p)) return p;
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Path.IsPathFullyQualified(dir)) continue;
+            foreach (var name in names)
+                try { if (Path.Combine(dir, name) is var p && IsUnixExecutable(p)) return p; } catch (ArgumentException) { }
+        }
+        return null;
+    }
+
+    static bool IsUnixExecutable(string path)
+    {
+        if (OperatingSystem.IsWindows() || !File.Exists(path)) return false;
+        try
+        {
+            var mode = File.GetUnixFileMode(path);
+            return (mode & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     /// Extracts a .zip (read here, by its bytes) or a .7z / .rar (by 7-Zip) into <paramref name="dest"/>.
     public static void ExtractArchive(string archive, string dest)
