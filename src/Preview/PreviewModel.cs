@@ -62,6 +62,9 @@ public enum DrawnFaces { Front, Both, Back, None }
 public sealed record PreviewShading
 {
     public bool Emits { get; init; }
+    /// The shader evaluates emission through a custom expression graph (ns_emission_select 200..299)
+    /// rather than a flat emissive colour map (e.g. Zora skin masks _ec0 by albedo alpha and UV2 caustics).
+    public bool ExpressionEmission { get; init; }
     public float EmissionStrength { get; init; } = 1;
     /// Soft skin: the shader colours its light through a skin LUT (_slt0).
     public bool Skin { get; init; }
@@ -307,6 +310,9 @@ public static class PreviewModelLoader
         {
             ParamColours = colours, EmissionStrength = float.IsFinite(strength) ? Math.Clamp(strength, 0, 4) : 1,
             Emits = options.GetValueOrDefault("ns_enable_emission") == "True",
+            ExpressionEmission = options.GetValueOrDefault("ns_enable_expression_evaluate") == "True"
+                && int.TryParse(options.GetValueOrDefault("ns_emission_select"), out int emissionSelect)
+                && emissionSelect is >= 200 and <= 299,
             Hard = hard,
             Skin = options.GetValueOrDefault("ns_soft_diffuse_scatter_color_select") == "1500" && pmat.Textures.ContainsKey("_slt0"),
             ScatterParam = Select("ns_sanda_sss_scatter_color_select"), TransmissionParam = hard ? -1 : Select("ns_transmission_color_select"),

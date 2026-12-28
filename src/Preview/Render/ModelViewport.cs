@@ -898,7 +898,7 @@ public partial class ModelViewport : GLControl
             {
                 var mat = m.Materials[i];
                 if (mat.Shading.Skin) extra[i].Lut = Texture(mat.Textures.GetValueOrDefault("_slt0"));
-                if (mat.Shading.Emits) extra[i].Glow = Texture(mat.Textures.GetValueOrDefault("_ec0"));
+                if (mat.Shading.Emits && !mat.Shading.ExpressionEmission && !mat.Shading.Skin) extra[i].Glow = Texture(mat.Textures.GetValueOrDefault("_ec0"));
             }
         bool mirrored = world.GetDeterminant() < 0;   // a mirrored placement turns the winding around
 
