@@ -1,6 +1,8 @@
+using System.Drawing;
 using System.Runtime.CompilerServices;
 using OotModStudio.Catalog;
 using OotModStudio.Mods;
+using OotModStudio.Preview;
 using OotModStudio.Preview.Textures;
 using OotModStudio.Schedule;
 using OotModStudio.Workspace;
@@ -81,10 +83,10 @@ public static class AreaMaps
     static List<Dictionary<string, object?>> List(VanillaStore game, string file, string key) =>
         game.Read(file) is { } raw && BymlDoc.Parse(raw) is Dictionary<string, object?> doc ? [.. (doc.GetValueOrDefault(key) as List<object?> ?? []).OfType<Dictionary<string, object?>>()] : [];
 
-    /// The picture, see-through around the area; null when it can't be read. The caller's to dispose.
-    public static Bitmap? PictureOf(Studio studio, AreaMap map)
+    /// The picture, see-through around the area; null when it can't be read.
+    public static DecodedTexture? TextureOf(Studio studio, AreaMap map)
     {
         if (studio.Vanilla?.Read(map.Picture) is not { } raw || studio.Game.Decompress(raw, map.Picture) is not { } plain) return null;
-        return TextureDecoder.DecodeBntx(plain).FirstOrDefault() is { } t ? Png.ToBitmap(t) : null;
+        return TextureDecoder.DecodeBntx(plain).FirstOrDefault();
     }
 }

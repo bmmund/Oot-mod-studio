@@ -143,7 +143,7 @@ public sealed partial class SchedulePanel
     async Task ReadMap(AreaMap map, string scene)
     {
         Bitmap? picture = null;
-        try { picture = await Task.Run(() => AreaMaps.PictureOf(_studio, map)); }
+        try { picture = await Task.Run(() => AreaMaps.TextureOf(_studio, map) is { } tex ? WindowsImageCodec.ToBitmap(tex) : null); }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or ArgumentException) { }
         if (IsDisposed || _mapAsked != map) { picture?.Dispose(); return; }
         if (picture == null) _routeMap.Empty = "The map couldn’t be read from your game dump.";
